@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10161c"><title>Wave Scanner</title>
+<style>
+:root{--bg:#f4f6f5;--fg:#17201f;--mu:#69767a;--cd:#fff;--ln:#dde3e2;--lg:#0b8a6a;--sh:#c4472f;--ac:#17201f;--ab:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10161c;--fg:#e6ecea;--mu:#8a989c;--cd:#18202a;--ln:#26313b;--lg:#3fd0a6;--sh:#ff8a6e;--ac:#e6ecea;--ab:#10161c;color-scheme:dark}}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:520px;margin:0 auto;padding:16px}
+h1{font:600 22px/1.2 Georgia,serif;margin:4px 0 14px}
+select,button{font:inherit;border-radius:10px;border:1px solid var(--ln);padding:12px;width:100%;background:var(--cd);color:var(--fg)}
+button.go{background:var(--ac);color:var(--ab);border:0;font-weight:600;margin-top:10px}
+button:disabled{opacity:.5}
+#st{color:var(--mu);margin:12px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--cd);border:1px solid var(--ln);border-radius:10px;padding:12px;margin-bottom:8px;width:100%;text-align:left}
+.row b{font-size:16px}.L{color:var(--lg)}.S{color:var(--sh)}.mu{color:var(--mu);font-size:13px}
+#dt{display:none}#dt h2{margin:0 0 4px;font-size:20px}
+.tf{background:var(--cd);border:1px solid var(--ln);border-radius:10px;padding:12px;margin:8px 0}
+.tf .mu{margin-bottom:2px}.back{width:auto;padding:8px 14px;margin-bottom:10px}
+.note{color:var(--mu);font-size:12px;margin-top:16px}
+</style></head><body><main>
+<div id="ls"><h1>Wave Scanner</h1>
+<select id="pre">
+<option value="4h,15m,5m">Higher 4h · Entry 15m · Lower 5m</option>
+<option value="1h,15m,1m">Higher 1h · Entry 15m · Lower 1m</option>
+<option value="1d,1h,15m">Higher 1d · Entry 1h · Lower 15m</option>
+<option value="4h,1h,15m">Higher 4h · Entry 1h · Lower 15m</option>
+<option value="1h,5m,1m">Higher 1h · Entry 5m · Lower 1m</option>
+</select>
+<button class="go" id="go">Scan for entries</button>
+<div id="st">Pick timeframes, then scan the top 60 USDT coins by volume.</div><div id="out"></div></div>
+<div id="dt"></div>
+<p class="note">Rule-based Elliott Wave reading from price swings. Waves are interpretation, not certainty. Not financial advice.</p>
+</main>
+<script>
+const API='https://data-api.binance.vision/api/v3/',$=s=>document.querySelector(s);
+const fm=n=>n>=100?n.toFixed(2):n>=1?n.toFixed(4):n.toPrecision(4);
+const jf=async u=>{const r=await fetch(API+u);if(!r.ok)throw Error('HTTP '+r.status);return r.json()};
+const kl=async(s,i)=>(await jf(`klines?symbol=${s}&interval=${i}&limit=300`)).map(k=>({h:+k[2],l:+k[3],c:+k[4]}));
+// ZigZag swings; threshold = 3 x average true range
+function zz(c){const n=c.length;let t=0;for(let i=n-14;i<n;i++)t+=Math.max(c[i].h-c[i].l,Math.abs(c[i].h-c[i-1].c),Math.abs(c[i].l-c[i-1].c));
+const th=t/14*3,P=[];let hi={i:0,p:c[0].h},lo={i:0,p:c[0].l},d=0;
+for(let i=1;i<n;i++){const k=c[i];
+if(d==0){if(k.h>hi.p)hi={i,p:k.h};if(k.l<lo.p)lo={i,p:k.l};
+if(hi.p-lo.p>=th){if(hi.i>lo.i){P.push({...lo,t:'L'});d=1}else{P.push({...hi,t:'H'});d=-1}}}
+else if(d==1){if(k.h>hi.p)hi={i,p:k.h};if(hi.p-k.l>=th){P.push({...hi,t:'H'});d=-1;lo={i,p:k.l}}}
+else{if(k.l<lo.p)lo={i,p:k.l};if(k.h-lo.p>=th){P.push({...lo,t:'L'});d=1;hi={i,p:k.h}}}}
+if(d==1)P.push({...hi,t:'H'});if(d==-1)P.push({...lo,t:'L'});return P}
+// Check pivots a[0..] (signed so impulse points up) against Elliott hard rules
+function chk(a){const n=a.length-1,[p0,p1,p2,p3,p4,p5]=a;if(n<1||p1<=p0)return null;const w1=p1-p0,pc=r=>Math.round(r*100)+'%';
+if(n==1)return{n,w:'Wave 1 forming'};
+if(p2<=p0)return null;
+if(n==2){const r=(p1-p2)/w1;return{n,w:'Wave 2 pullback ('+pc(r)+')',e:r>=.382&&r<=.786,st:p0,tg:p2+1.618*w1,go:'Wave 3 start'}}
+if(n==3)return{n,w:p3>p1?'Wave 3 running':'Wave 3 still below wave 1 high'};
+if(p3<=p1)return null;
+if(n==4){if(p4<=p1)return null;const r=(p3-p4)/(p3-p2);return{n,w:'Wave 4 pullback ('+pc(r)+')',e:r>=.236&&r<=.5,st:p1,tg:p4+w1,go:'Wave 5 start'}}
+if(p4<=p1||(p3-p2<w1&&p3-p2<p5-p4))return null;
+return n==5?{n,w:'Wave 5 running'}:{n:6,w:'Correction (A-B-C) after 5 waves'}}
+function wv(c){const P=zz(c),px=c[c.length-1].c;let b=null;
+for(const sg of[1,-1]){const want=sg==1?'L':'H';
+for(let s=Math.max(0,P.length-7);s<P.length;s++){if(P[s].t!=want)continue;
+const q=P.slice(s).map(x=>x.p*sg),r=chk(q.length>6?q.slice(0,6):q);
+if(r&&(!b||r.n>b.n)){b={...r,sg};break}}}
+if(!b)return{w:'No clear impulse',dir:0,px};
+return{w:b.w,dir:b.sg,e:b.e,go:b.go,st:b.st!=null?b.st*b.sg:null,tg:b.tg!=null?b.tg*b.sg:null,px}}
+let hits=[],tfs=[];
+async function scan(){const[H,E,L]=$('#pre').value.split(',');tfs=[H,E,L];$('#go').disabled=true;$('#out').innerHTML='';
+try{const t=await jf('ticker/24hr');
+const sy=t.filter(x=>x.symbol.endsWith('USDT')&&!/^(USDC|FDUSD|TUSD|USDP|DAI|USD1|EUR|XUSD)/.test(x.symbol)).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,60).map(x=>x.symbol);
+hits=[];const q=[...sy];let d=0;
+await Promise.all(Array(6).fill(0).map(async()=>{while(q.length){const s=q.shift();
+try{const w=wv(await kl(s,E));if(w.e)hits.push({s,w,o:sy.indexOf(s)})}catch(e){}
+$('#st').textContent=`Scanning ${++d}/${sy.length}…`}}));
+hits.sort((a,b)=>a.o-b.o);
+$('#st').textContent=hits.length?`${hits.length} coin(s) in an entry zone on ${E}. Tap one for all three timeframes.`:`No entry zones on ${E} right now.`;
+$('#out').innerHTML=hits.map((h,i)=>`<button class="row" onclick="show(${i})"><span><b>${h.s.replace('USDT','')}</b> <span class="mu">/USDT</span><br><span class="mu">${h.w.w}</span></span><span class="${h.w.dir>0?'L':'S'}"><b>${h.w.dir>0?'Long':'Short'}</b><br><span class="mu">${h.w.go}</span></span></button>`).join('')}
+catch(e){$('#st').textContent='Could not load Binance data ('+e.message+'). If this says 451 or Failed to fetch, Binance blocks your network or region.'}
+$('#go').disabled=false}
+async function show(i){const h=hits[i];$('#ls').style.display='none';const d=$('#dt');d.style.display='block';
+d.innerHTML='<button class="back" onclick="back()">Back</button><div class="mu">Loading…</div>';
+let r=[];try{r=await Promise.all([tfs[0],tfs[1],tfs[2]].map(async(f,k)=>k==1?h.w:wv(await kl(h.s,f))))}catch(e){d.innerHTML+='<p>Could not load timeframes.</p>';return}
+const nm=['Higher timeframe','Entry timeframe','Lower timeframe'],side=h.w.dir>0?'Long':'Short',al=r[0].dir==h.w.dir;
+const rr=Math.abs(h.w.tg-h.w.px)/Math.abs(h.w.px-h.w.st);
+d.innerHTML=`<button class="back" onclick="back()">Back</button><h2>${h.s.replace('USDT','')}/USDT <span class="${h.w.dir>0?'L':'S'}">${side}</span></h2>
+<div class="mu">Price ${fm(h.w.px)} · ${al?'Higher timeframe agrees with this direction':'Higher timeframe does not agree: trade against the bigger trend'}</div>`+
+r.map((x,k)=>`<div class="tf"><div class="mu">${nm[k]} · ${tfs[k]}</div><b>${x.w}</b>${x.dir?` <span class="${x.dir>0?'L':'S'}">${x.dir>0?'↑ up impulse':'↓ down impulse'}</span>`:''}${k==1?`<div class="mu">Entry ${fm(x.px)} · Stop ${fm(x.st)} · Target ${fm(x.tg)} · Reward/risk ${rr.toFixed(1)}</div>`:''}</div>`).join('')}
+function back(){$('#dt').style.display='none';$('#ls').style.display='block'}
+$('#go').onclick=scan;
+</script></body></html>
