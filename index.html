@@ -18,9 +18,12 @@ button:disabled{opacity:.5}
 #dt{display:none}#dt h2{margin:0 0 4px;font-size:20px}
 .tf{background:var(--cd);border:1px solid var(--ln);border-radius:10px;padding:12px;margin:8px 0}
 .tf .mu{margin-bottom:2px}.back{width:auto;padding:8px 14px;margin-bottom:10px}
+.tabs{display:flex;gap:8px;margin:4px 0 14px}.tabs button{padding:10px}.tabs .on{background:var(--ac);color:var(--ab);border:0;font-weight:600}
+.sr{display:flex;gap:8px;margin-top:10px}.sr input{flex:1;min-width:0;font:inherit;border-radius:10px;border:1px solid var(--ln);padding:12px;background:var(--cd);color:var(--fg)}.sr button{width:auto}
+h3{font-size:14px;margin:14px 0 6px;color:var(--mu);font-weight:600}
 .note{color:var(--mu);font-size:12px;margin-top:16px}
 </style></head><body><main>
-<div id="ls"><h1>Wave Scanner</h1>
+<div id="tb"><div class="tabs"><button class="on" id="t1" onclick="tab(1)">Elliott Wave</button><button id="t2" onclick="tab(2)">CRT</button></div><div class="sr"><select id="ns"><option value="60">Scan top 60</option><option value="150">Scan top 150</option><option value="2000" selected>Scan all futures coins</option></select><select id="nb"><option value="20">Show best 20</option><option value="50" selected>Show best 50</option><option value="100">Show best 100</option></select></div><div class="mu" id="src" style="margin-top:6px">Data: Binance Futures, falls back to Bybit then OKX automatically</div></div><div id="ls"><h1>Elliott Wave · Futures</h1>
 <select id="pre">
 <option value="4h,15m,5m">Higher 4h · Entry 15m · Lower 5m</option>
 <option value="1h,15m,1m">Higher 1h · Entry 15m · Lower 1m</option>
@@ -28,16 +31,32 @@ button:disabled{opacity:.5}
 <option value="4h,1h,15m">Higher 4h · Entry 1h · Lower 15m</option>
 <option value="1h,5m,1m">Higher 1h · Entry 5m · Lower 1m</option>
 </select>
-<button class="go" id="go">Scan for entries</button>
-<div id="st">Pick timeframes, then scan the top 60 USDT coins by volume.</div><div id="out"></div></div>
-<div id="dt"></div>
+<button class="go" id="go">Scan for entries</button><div class="sr"><input id="q1" placeholder="Search a coin, e.g. SOL" autocapitalize="characters"><button onclick="look1()">Check</button></div>
+<div id="st">Binance USDT futures. Pick timeframes, then scan.</div><div id="out"></div></div>
+<div id="cr" style="display:none"><h1>CRT · Futures</h1>
+<select id="cp"><option value="1d,4h">Daily + 4h</option><option value="1d">Daily only</option><option value="4h">4h only</option></select>
+<select id="cl" style="margin-top:10px"><option value="15m">Confirm on 15m</option><option value="5m">Confirm on 5m</option><option value="1h">Confirm on 1h</option></select><button class="go" id="cg">Scan CRT setups</button><div class="sr"><input id="q2" placeholder="Search a coin, e.g. SOL" autocapitalize="characters"><button onclick="look2()">Check</button></div>
+<div id="cs" class="mu" style="margin:12px 0">Finds coins where candle 2 swept candle 1's high or low and closed back inside.</div><div id="co"></div></div><div id="dt"></div>
 <p class="note">Rule-based Elliott Wave reading from price swings. Waves are interpretation, not certainty. Not financial advice.</p>
 </main>
 <script>
-const API='https://data-api.binance.vision/api/v3/',$=s=>document.querySelector(s);
+const $=s=>document.querySelector(s);
 const fm=n=>n>=100?n.toFixed(2):n>=1?n.toFixed(4):n.toPrecision(4);
-const jf=async u=>{const r=await fetch(API+u);if(!r.ok)throw Error('HTTP '+r.status);return r.json()};
-const kl=async(s,i)=>(await jf(`klines?symbol=${s}&interval=${i}&limit=300`)).map(k=>({h:+k[2],l:+k[3],c:+k[4]}));
+const IV={bb:{'1m':'1','5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'},ok:{'1m':'1m','5m':'5m','15m':'15m','1h':'1H','4h':'4H','1d':'1D'}};
+const J=async(u,t=0)=>{const r=await fetch(u);if(r.status==429&&t<2){await new Promise(z=>setTimeout(z,3000));return J(u,t+1)}if(!r.ok){const x=Error('HTTP '+r.status);x.st=r.status;throw x}return r.json()};
+// Data sources in priority order: if one is blocked or down, the next is used automatically
+const SRC=[
+{n:'Binance Futures',top:async()=>(await J('https://fapi.binance.com/fapi/v1/ticker/24hr')).map(x=>[x.symbol,+x.quoteVolume]),
+kl:async(s,i,n)=>(await J(`https://fapi.binance.com/fapi/v1/klines?symbol=${s}&interval=${i}&limit=${n}`)).map(k=>({h:+k[2],l:+k[3],c:+k[4]}))},
+{n:'Bybit',top:async()=>(await J('https://api.bybit.com/v5/market/tickers?category=linear')).result.list.map(x=>[x.symbol,+x.turnover24h]),
+kl:async(s,i,n)=>(await J(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${s}&interval=${IV.bb[i]}&limit=${n}`)).result.list.map(k=>({h:+k[2],l:+k[3],c:+k[4]})).reverse()},
+{n:'OKX',top:async()=>(await J('https://www.okx.com/api/v5/market/tickers?instType=SWAP')).data.filter(x=>x.instId.endsWith('-USDT-SWAP')).map(x=>[x.instId.split('-')[0]+'USDT',+x.volCcy24h*+x.last]),
+kl:async(s,i,n)=>(await J(`https://www.okx.com/api/v5/market/candles?instId=${s.replace('USDT','')}-USDT-SWAP&bar=${IV.ok[i]}&limit=${Math.min(n,300)}`)).data.map(k=>({h:+k[2],l:+k[3],c:+k[4]})).reverse()}];
+let si=0;const note=()=>{$('#src').textContent='Data: '+SRC[si].n};
+const blk=e=>!e.st||[403,418,429,451].includes(e.st)||e.st>=500;
+async function kl(s,i,n=300){for(let k=0;k<SRC.length;k++){const j=(si+k)%SRC.length;try{const r=await SRC[j].kl(s,i,n);if(j!=si){si=j;note()}return r}catch(e){if(!blk(e)||k==SRC.length-1)throw e}}}
+async function topSyms(){for(let j=0;j<SRC.length;j++){try{const l=await SRC[j].topSyms();si=j;note();
+return l.filter(([s,v])=>s.endsWith('USDT')&&v>0&&!/^(USDC|FDUSD|TUSD|USDP|DAI|USD1|EUR|XUSD)/.test(s)).sort((a,b)=>b[1]-a[1]).slice(0,+$('#ns').value).map(a=>a[0])}catch(e){}}throw Error('no exchange reachable')}
 // ZigZag swings; threshold = 3 x average true range
 function zz(c){const n=c.length;let t=0;for(let i=n-14;i<n;i++)t+=Math.max(c[i].h-c[i].l,Math.abs(c[i].h-c[i-1].c),Math.abs(c[i].l-c[i-1].c));
 const th=t/14*3,P=[];let hi={i:0,p:c[0].h},lo={i:0,p:c[0].l},d=0;
@@ -66,25 +85,65 @@ if(!b)return{w:'No clear impulse',dir:0,px};
 return{w:b.w,dir:b.sg,e:b.e,go:b.go,st:b.st!=null?b.st*b.sg:null,tg:b.tg!=null?b.tg*b.sg:null,px}}
 let hits=[],tfs=[];
 async function scan(){const[H,E,L]=$('#pre').value.split(',');tfs=[H,E,L];$('#go').disabled=true;$('#out').innerHTML='';
-try{const t=await jf('ticker/24hr');
-const sy=t.filter(x=>x.symbol.endsWith('USDT')&&!/^(USDC|FDUSD|TUSD|USDP|DAI|USD1|EUR|XUSD)/.test(x.symbol)).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,60).map(x=>x.symbol);
+try{const sy=await topSyms();
 hits=[];const q=[...sy];let d=0;
-await Promise.all(Array(6).fill(0).map(async()=>{while(q.length){const s=q.shift();
+await Promise.all(Array(8).fill(0).map(async()=>{while(q.length){const s=q.shift();
 try{const w=wv(await kl(s,E));if(w.e)hits.push({s,w,o:sy.indexOf(s)})}catch(e){}
 $('#st').textContent=`Scanning ${++d}/${sy.length}…`}}));
-hits.sort((a,b)=>a.o-b.o);
-$('#st').textContent=hits.length?`${hits.length} coin(s) in an entry zone on ${E}. Tap one for all three timeframes.`:`No entry zones on ${E} right now.`;
-$('#out').innerHTML=hits.map((h,i)=>`<button class="row" onclick="show(${i})"><span><b>${h.s.replace('USDT','')}</b> <span class="mu">/USDT</span><br><span class="mu">${h.w.w}</span></span><span class="${h.w.dir>0?'L':'S'}"><b>${h.w.dir>0?'Long':'Short'}</b><br><span class="mu">${h.w.go}</span></span></button>`).join('')}
-catch(e){$('#st').textContent='Could not load Binance data ('+e.message+'). If this says 451 or Failed to fetch, Binance blocks your network or region.'}
+hits.forEach(h=>h.rr=Math.abs(h.w.tg-h.w.px)/Math.abs(h.w.px-h.w.st));hits.sort((a,b)=>b.rr-a.rr);const tot=hits.length;hits=hits.slice(0,+$('#nb').value);
+$('#st').textContent=hits.length?`${tot} coin(s) have an entry on ${E}. Best ${hits.length} shown, ranked by reward/risk. Tap one for all three timeframes.`:`No entry zones on ${E} right now.`;
+$('#out').innerHTML=hits.map((h,i)=>`<button class="row" onclick="show(${i})"><span><b>${h.s.replace('USDT','')}</b> <span class="mu">/USDT</span><br><span class="mu">${h.w.w}</span></span><span class="${h.w.dir>0?'L':'S'}"><b>${h.w.dir>0?'Long':'Short'}</b><br><span class="mu">${h.w.go} · R/R ${h.rr.toFixed(1)}</span></span></button>`).join('')}
+catch(e){$('#st').textContent='Could not reach Binance Futures, Bybit or OKX ('+e.message+'). Check your connection or try a VPN.'}
 $('#go').disabled=false}
-async function show(i){const h=hits[i];$('#ls').style.display='none';const d=$('#dt');d.style.display='block';
+async function show(i,o){const h=o||hits[i];hideAll();const d=$('#dt');d.style.display='block';
 d.innerHTML='<button class="back" onclick="back()">Back</button><div class="mu">Loading…</div>';
 let r=[];try{r=await Promise.all([tfs[0],tfs[1],tfs[2]].map(async(f,k)=>k==1?h.w:wv(await kl(h.s,f))))}catch(e){d.innerHTML+='<p>Could not load timeframes.</p>';return}
-const nm=['Higher timeframe','Entry timeframe','Lower timeframe'],side=h.w.dir>0?'Long':'Short',al=r[0].dir==h.w.dir;
-const rr=Math.abs(h.w.tg-h.w.px)/Math.abs(h.w.px-h.w.st);
+const nm=['Higher timeframe','Entry timeframe','Lower timeframe'],side=h.w.dir>0?'Long':h.w.dir<0?'Short':'',al=r[0].dir==h.w.dir;
+const rr=h.w.st!=null?Math.abs(h.w.tg-h.w.px)/Math.abs(h.w.px-h.w.st):0;
 d.innerHTML=`<button class="back" onclick="back()">Back</button><h2>${h.s.replace('USDT','')}/USDT <span class="${h.w.dir>0?'L':'S'}">${side}</span></h2>
 <div class="mu">Price ${fm(h.w.px)} · ${al?'Higher timeframe agrees with this direction':'Higher timeframe does not agree: trade against the bigger trend'}</div>`+
-r.map((x,k)=>`<div class="tf"><div class="mu">${nm[k]} · ${tfs[k]}</div><b>${x.w}</b>${x.dir?` <span class="${x.dir>0?'L':'S'}">${x.dir>0?'↑ up impulse':'↓ down impulse'}</span>`:''}${k==1?`<div class="mu">Entry ${fm(x.px)} · Stop ${fm(x.st)} · Target ${fm(x.tg)} · Reward/risk ${rr.toFixed(1)}</div>`:''}</div>`).join('')}
-function back(){$('#dt').style.display='none';$('#ls').style.display='block'}
-$('#go').onclick=scan;
+r.map((x,k)=>`<div class="tf"><div class="mu">${nm[k]} · ${tfs[k]}</div><b>${x.w}</b>${x.dir?` <span class="${x.dir>0?'L':'S'}">${x.dir>0?'↑ up impulse':'↓ down impulse'}</span>`:''}${k==1&&x.st!=null?`<div class="mu">Entry ${fm(x.px)} · Stop ${fm(x.st)} · Target ${fm(x.tg)} · Reward/risk ${rr.toFixed(1)}</div>`:''}</div>`).join('')}
+function back(){$('#dt').style.display='none';$('#tb').style.display='block';tab(cur)}
+let cur=1,cr=[];
+function tab(n){cur=n;$('#ls').style.display=n==1?'block':'none';$('#cr').style.display=n==2?'block':'none';$('#t1').className=n==1?'on':'';$('#t2').className=n==2?'on':''}
+function hideAll(){$('#ls').style.display=$('#cr').style.display=$('#tb').style.display='none'}
+const sym=v=>{v=v.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');return v&&(v.endsWith('USDT')?v:v+'USDT')};
+async function look1(){const s=sym($('#q1').value);if(!s)return;tfs=$('#pre').value.split(',');$('#st').textContent='Checking '+s+'…';
+try{const w=wv(await kl(s,tfs[1]));$('#st').textContent='';show(0,{s,w})}catch(e){$('#st').textContent='Could not load '+s+' ('+e.message+')'}}
+// CRT: candle 1 = range, candle 2 sweeps one side and closes back inside, expect move to the other side
+function crt(c){const n=c.length;if(n<4)return null;const px=c[n-1].c;
+const f=(a,b)=>b.l<a.l&&b.c>a.l&&b.c<=a.h?{dir:1,st:b.l}:b.h>a.h&&b.c<a.h&&b.c>=a.l?{dir:-1,st:b.h}:null;
+const mk=(a,b,live)=>{const r=f(a,b);if(!r)return null;const d=r.dir,tg=d>0?a.h:a.l,pr=d>0?(px-a.l)/(a.h-a.l):(a.h-px)/(a.h-a.l);
+return{dir:d,hi:a.h,lo:a.l,mid:(a.h+a.l)/2,tg,st:r.st,px,pr,live,s:live?'Developing: wait for the candle to close':pr>=1?'Target already reached':pr<0?'Invalidated: price broke the sweep level':pr<.5?'Entry zone: price before the 50% level':'Running: price already past 50%'}};
+return mk(c[n-3],c[n-2],0)||mk(c[n-2],c[n-1],1)}
+const MM={'1d':1440,'4h':240,'1h':60,'15m':15,'5m':5,'1m':1};
+// Lower-timeframe check: price reached the wick area (beyond candle 1's level), then closed back through the last swing = structure shift
+async function conf(s,x,L,f){try{const d=x.dir,lv=d>0?x.lo:x.hi,k=Math.max(12,Math.min(300,Math.round(2*MM[f]/MM[L]))),c=(await kl(s,L)).slice(-k),n=c.length;
+let m=-1,ex=d>0?1e99:-1e99;for(let i=0;i<n-1;i++){const v=d>0?c[i].l:c[i].h;if(d>0?v<ex:v>ex){ex=v;m=i}}
+if(m<1||(d>0?ex>lv:ex<lv))return{ok:0,w:'Waiting: no wick-area retest seen on '+L};
+let ref=d>0?-1e99:1e99;for(let i=Math.max(0,m-8);i<m;i++)ref=d>0?Math.max(ref,c[i].h):Math.min(ref,c[i].l);
+for(let i=m+1;i<n;i++)if(d>0?c[i].c>ref:c[i].c<ref)return{ok:1,w:L+' structure shift confirmed after the wick-area retest'};
+return{ok:0,w:'Wick area reached, waiting for '+L+' to close '+(d>0?'above ':'below ')+fm(ref)}}catch(e){return{ok:0,w:'Confirmation unavailable'}}}
+const rowC=(h,i)=>`<button class="row" onclick="showC(${i})"><span><b>${h.s.replace('USDT','')}</b> <span class="mu">${h.f}</span><br><span class="mu">${h.x.cf?h.x.cf.w:h.x.s}</span></span><span class="${h.x.dir>0?'L':'S'}"><b>${h.x.dir>0?'Long':'Short'}</b><br><span class="mu">to ${fm(h.x.tg)}</span></span></button>`;
+async function scanC(){const F=$('#cp').value.split(',');$('#cg').disabled=true;$('#co').innerHTML='';
+try{const sy=await topSyms();cr=[];const q=[...sy];let d=0;
+await Promise.all(Array(8).fill(0).map(async()=>{while(q.length){const s=q.shift();
+for(const f of F){try{const x=crt(await kl(s,f,10));if(x){if(!x.live&&x.pr>=0&&x.pr<.5)x.cf=await conf(s,x,$('#cl').value,f);cr.push({s,f,x,o:sy.indexOf(s)})}}catch(e){}}
+$('#cs').textContent=`Scanning ${++d}/${sy.length}…`}}));
+cr=cr.filter(h=>h.x.pr>=0&&h.x.pr<1);cr.forEach(h=>{const x=h.x;h.rr=Math.abs(x.tg-x.px)/Math.abs(x.px-x.st);h.sc=(x.cf&&x.cf.ok?1000:0)+(!x.live&&x.pr<.5?100:0)+Math.min(h.rr,50)});cr.sort((a,b)=>b.sc-a.sc);const tot=cr.length;cr=cr.slice(0,+$('#nb').value);
+const g=(t,fn)=>{const l=cr.map((h,i)=>[h,i]).filter(([h])=>fn(h.x));return l.length?`<h3>${t} (${l.length})</h3>`+l.map(([h,i])=>rowC(h,i)).join(''):''};
+$('#co').innerHTML=g('Signal: lower timeframe confirmed',x=>x.cf&&x.cf.ok)+g('Entry zone, waiting for confirmation',x=>x.cf&&!x.cf.ok)+g('Running',x=>!x.live&&x.pr>=.5&&x.pr<1)+g('Developing',x=>x.live&&x.pr>=0&&x.pr<1);
+$('#cs').textContent=$('#co').innerHTML?`${tot} setup(s) found. Best ${cr.length} shown. Tap a coin for the levels.`:'No CRT setups right now.'}
+catch(e){$('#cs').textContent='Could not reach Binance Futures, Bybit or OKX ('+e.message+').'}
+$('#cg').disabled=false}
+async function look2(){const s=sym($('#q2').value);if(!s)return;$('#cs').textContent='Checking '+s+'…';
+try{const r=await Promise.all(['1d','4h'].map(async f=>{const x=crt(await kl(s,f));if(x&&!x.live&&x.pr>=0&&x.pr<.5)x.cf=await conf(s,x,$('#cl').value,f);return{f,x}}));$('#cs').textContent='';
+cr=r.filter(a=>a.x).map(a=>({s,f:a.f,x:a.x}));
+$('#co').innerHTML=cr.length?cr.map(rowC).join(''):`<div class="tf"><b>${s.replace('USDT','')}: no CRT setup on 1d or 4h right now.</b></div>`}
+catch(e){$('#cs').textContent='Could not load '+s+' ('+e.message+')'}}
+function showC(i){const h=cr[i],x=h.x,d=$('#dt');hideAll();d.style.display='block';const rr=Math.abs(x.tg-x.px)/Math.abs(x.px-x.st);
+d.innerHTML=`<button class="back" onclick="back()">Back</button><h2>${h.s.replace('USDT','')}/USDT <span class="${x.dir>0?'L':'S'}">${x.dir>0?'Long':'Short'}</span></h2><div class="mu">${h.f} CRT · Price ${fm(x.px)}</div>
+<div class="tf"><b>${x.s}</b><div class="mu">Range candle: high ${fm(x.hi)} · low ${fm(x.lo)} · 50% ${fm(x.mid)}</div><div class="mu">Stop (sweep extreme): ${fm(x.st)}</div><div class="mu">Wick area: ${fm(x.st)} to ${fm(x.dir>0?x.lo:x.hi)} · wick 50%: ${fm((x.st+(x.dir>0?x.lo:x.hi))/2)}</div>${x.cf?`<div class="mu"><b class="${x.cf.ok?'L':''}">${x.cf.ok?'Signal: ':'Not yet: '}</b>${x.cf.w}</div>`:''}<div class="mu">Targets: 50% ${fm(x.mid)}, then ${fm(x.tg)} · Reward/risk ${isFinite(rr)?rr.toFixed(1):'-'}</div></div>
+<div class="mu">Candle 2 swept one side of candle 1 and closed back inside, so price often travels to the other side.</div>`}
+$('#go').onclick=scan;$('#cg').onclick=scanC;
 </script></body></html>
