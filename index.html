@@ -21,6 +21,7 @@ button:disabled{opacity:.5}
 .tabs{display:flex;gap:8px;margin:4px 0 14px}.tabs button{padding:10px}.tabs .on{background:var(--ac);color:var(--ab);border:0;font-weight:600}
 .sr{display:flex;gap:8px;margin-top:10px}.sr input{flex:1;min-width:0;font:inherit;border-radius:10px;border:1px solid var(--ln);padding:12px;background:var(--cd);color:var(--fg)}.sr button{width:auto}
 h3{font-size:14px;margin:14px 0 6px;color:var(--mu);font-weight:600}
+.ch{width:100%;height:auto;display:block;margin-top:8px}
 .note{color:var(--mu);font-size:12px;margin-top:16px}
 </style></head><body><main>
 <div id="tb"><div class="tabs"><button class="on" id="t1" onclick="tab(1)">Elliott Wave</button><button id="t2" onclick="tab(2)">CRT</button></div><div class="sr"><select id="ns"><option value="60">Scan top 60</option><option value="150">Scan top 150</option><option value="2000" selected>Scan all futures coins</option></select><select id="nb"><option value="20">Show best 20</option><option value="50" selected>Show best 50</option><option value="100">Show best 100</option></select></div><div class="mu" id="src" style="margin-top:6px">Data: Binance Futures, then Bybit, OKX, Bitget, Gate (automatic)</div></div><div id="ls"><h1>Elliott Wave · Futures</h1>
@@ -47,15 +48,15 @@ const J=async(u,t=0)=>{const r=await fetch(u);if(r.status==429&&t<2){await new P
 // Data sources in priority order: if one is blocked or down, the next is used automatically
 const SRC=[
 {n:'Binance Futures',top:async()=>(await J('https://fapi.binance.com/fapi/v1/ticker/24hr')).map(x=>[x.symbol,+x.quoteVolume]),
-kl:async(s,i,n)=>(await J(`https://fapi.binance.com/fapi/v1/klines?symbol=${s}&interval=${i}&limit=${n}`)).map(k=>({h:+k[2],l:+k[3],c:+k[4]}))},
+kl:async(s,i,n)=>(await J(`https://fapi.binance.com/fapi/v1/klines?symbol=${s}&interval=${i}&limit=${n}`)).map(k=>({o:+k[1],h:+k[2],l:+k[3],c:+k[4]}))},
 {n:'Bybit',top:async()=>(await J('https://api.bybit.com/v5/market/tickers?category=linear')).result.list.map(x=>[x.symbol,+x.turnover24h]),
-kl:async(s,i,n)=>(await J(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${s}&interval=${IV.bb[i]}&limit=${n}`)).result.list.map(k=>({h:+k[2],l:+k[3],c:+k[4]})).reverse()},
+kl:async(s,i,n)=>(await J(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${s}&interval=${IV.bb[i]}&limit=${n}`)).result.list.map(k=>({o:+k[1],h:+k[2],l:+k[3],c:+k[4]})).reverse()},
 {n:'OKX',top:async()=>(await J('https://www.okx.com/api/v5/market/tickers?instType=SWAP')).data.filter(x=>x.instId.endsWith('-USDT-SWAP')).map(x=>[x.instId.split('-')[0]+'USDT',+x.volCcy24h*+x.last]),
-kl:async(s,i,n)=>(await J(`https://www.okx.com/api/v5/market/candles?instId=${s.replace('USDT','')}-USDT-SWAP&bar=${IV.ok[i]}&limit=${Math.min(n,300)}`)).data.map(k=>({h:+k[2],l:+k[3],c:+k[4]})).reverse()},
+kl:async(s,i,n)=>(await J(`https://www.okx.com/api/v5/market/candles?instId=${s.replace('USDT','')}-USDT-SWAP&bar=${IV.ok[i]}&limit=${Math.min(n,300)}`)).data.map(k=>({o:+k[1],h:+k[2],l:+k[3],c:+k[4]})).reverse()},
 {n:'Bitget',top:async()=>(await J('https://api.bitget.com/api/v2/mix/market/tickers?productType=USDT-FUTURES')).data.map(x=>[x.symbol,+x.usdtVolume]),
-kl:async(s,i,n)=>(await J(`https://api.bitget.com/api/v2/mix/market/candles?symbol=${s}&productType=USDT-FUTURES&granularity=${IV.ok[i]}&limit=${n}`)).data.sort((a,b)=>a[0]-b[0]).map(k=>({h:+k[2],l:+k[3],c:+k[4]}))},
+kl:async(s,i,n)=>(await J(`https://api.bitget.com/api/v2/mix/market/candles?symbol=${s}&productType=USDT-FUTURES&granularity=${IV.ok[i]}&limit=${n}`)).data.sort((a,b)=>a[0]-b[0]).map(k=>({o:+k[1],h:+k[2],l:+k[3],c:+k[4]}))},
 {n:'Gate',top:async()=>(await J('https://api.gateio.ws/api/v4/futures/usdt/tickers')).map(x=>[x.contract.replace('_',''),+x.volume_24h_quote]),
-kl:async(s,i,n)=>(await J(`https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=${s.replace('USDT','_USDT')}&interval=${i}&limit=${n}`)).map(k=>({h:+k.h,l:+k.l,c:+k.c}))}];
+kl:async(s,i,n)=>(await J(`https://api.gateio.ws/api/v4/futures/usdt/candlesticks?contract=${s.replace('USDT','_USDT')}&interval=${i}&limit=${n}`)).map(k=>({o:+k.o,h:+k.h,l:+k.l,c:+k.c}))}];
 let si=0;const note=()=>{$('#src').textContent='Data: '+SRC[si].n};
 const blk=e=>!e.st||[403,418,429,451].includes(e.st)||e.st>=500;
 async function kl(s,i,n=300){for(let k=0;k<SRC.length;k++){const j=(si+k)%SRC.length;try{const r=await SRC[j].kl(s,i,n);if(j!=si){si=j;note()}return r}catch(e){if(!blk(e)||k==SRC.length-1)throw e}}}
@@ -84,9 +85,9 @@ function wv(c){const P=zz(c),px=c[c.length-1].c;let b=null;
 for(const sg of[1,-1]){const want=sg==1?'L':'H';
 for(let s=Math.max(0,P.length-7);s<P.length;s++){if(P[s].t!=want)continue;
 const q=P.slice(s).map(x=>x.p*sg),r=chk(q.length>6?q.slice(0,6):q);
-if(r&&(!b||r.n>b.n)){b={...r,sg};break}}}
-if(!b)return{w:'No clear impulse',dir:0,px};
-return{w:b.w,dir:b.sg,e:b.e,go:b.go,st:b.st!=null?b.st*b.sg:null,tg:b.tg!=null?b.tg*b.sg:null,px}}
+if(r&&(!b||r.n>b.n)){b={...r,sg,s};break}}}
+if(!b)return{w:'No clear impulse',dir:0,px,c,pv:[]};
+return{w:b.w,dir:b.sg,e:b.e,go:b.go,st:b.st!=null?b.st*b.sg:null,tg:b.tg!=null?b.tg*b.sg:null,px,c,pv:P.slice(b.s,b.s+Math.min(b.n,5)+1)}}
 let hits=[],tfs=[];
 async function scan(){const[H,E,L]=$('#pre').value.split(',');tfs=[H,E,L];$('#go').disabled=true;$('#out').innerHTML='';
 try{const sy=await topSyms();
@@ -99,15 +100,28 @@ $('#st').textContent=hits.length?`${tot} coin(s) have an entry on ${E}. Best ${h
 $('#out').innerHTML=hits.map((h,i)=>`<button class="row" onclick="show(${i})"><span><b>${h.s.replace('USDT','')}</b> <span class="mu">/USDT</span><br><span class="mu">${h.w.w}</span></span><span class="${h.w.dir>0?'L':'S'}"><b>${h.w.dir>0?'Long':'Short'}</b><br><span class="mu">${h.w.go} · R/R ${h.rr.toFixed(1)}</span></span></button>`).join('')}
 catch(e){$('#st').textContent='No exchange data. '+e.message+' (Failed to fetch = blocked by your network or browser)'}
 $('#go').disabled=false}
-async function show(i,o){const h=o||hits[i];hideAll();const d=$('#dt');d.style.display='block';
-d.innerHTML='<button class="back" onclick="back()">Back</button><div class="mu">Loading…</div>';
-let r=[];try{r=await Promise.all([tfs[0],tfs[1],tfs[2]].map(async(f,k)=>k==1?h.w:wv(await kl(h.s,f))))}catch(e){d.innerHTML+='<p>Could not load timeframes.</p>';return}
-const nm=['Higher timeframe','Entry timeframe','Lower timeframe'],side=h.w.dir>0?'Long':h.w.dir<0?'Short':'',al=r[0].dir==h.w.dir;
-const rr=h.w.st!=null?Math.abs(h.w.tg-h.w.px)/Math.abs(h.w.px-h.w.st):0;
-d.innerHTML=`<button class="back" onclick="back()">Back</button><h2>${h.s.replace('USDT','')}/USDT <span class="${h.w.dir>0?'L':'S'}">${side}</span></h2>
-<div class="mu">Price ${fm(h.w.px)} · ${al?'Higher timeframe agrees with this direction':'Higher timeframe does not agree: trade against the bigger trend'}</div>`+
-r.map((x,k)=>`<div class="tf"><div class="mu">${nm[k]} · ${tfs[k]}</div><b>${x.w}</b>${x.dir?` <span class="${x.dir>0?'L':'S'}">${x.dir>0?'↑ up impulse':'↓ down impulse'}</span>`:''}${k==1&&x.st!=null?`<div class="mu">Entry ${fm(x.px)} · Stop ${fm(x.st)} · Target ${fm(x.tg)} · Reward/risk ${rr.toFixed(1)}</div>`:''}</div>`).join('')}
-function back(){$('#dt').style.display='none';$('#tb').style.display='block';tab(cur)}
+let tm=null;
+function chart(c,o){const W=390,R=58,H=o.H||230,n=c.length,st=Math.max(0,Math.min(n-60,(o.from==null?n-90:o.from)-6)),v=c.slice(st),m=v.length,L=o.lv||[],P=o.pv||[];
+let hi=Math.max(...v.map(k=>k.h)),lo=Math.min(...v.map(k=>k.l));
+L.forEach(x=>{hi=Math.max(hi,x.p);lo=Math.min(lo,x.p)});const pd=(hi-lo)*.06||1;hi+=pd;lo-=pd;
+const X=i=>(i-st+.5)*(W-R)/m,Y=p=>H-(p-lo)/(hi-lo)*H,cw=Math.max(1,(W-R)/m*.62);let g='';
+(o.bx||[]).forEach(b=>{g+=`<rect x="${X(b.i)-cw*1.2}" y="0" width="${cw*2.4}" height="${H}" style="fill:var(--ac);opacity:.14"/><text x="${X(b.i)}" y="12" font-size="11" text-anchor="middle" style="fill:var(--fg)">${b.t}</text>`});
+v.forEach((k,j)=>{const x=X(st+j),col=k.c>=k.o?'var(--lg)':'var(--sh)';g+=`<line x1="${x}" x2="${x}" y1="${Y(k.h)}" y2="${Y(k.l)}" style="stroke:${col}"/><rect x="${x-cw/2}" y="${Y(Math.max(k.o,k.c))}" width="${cw}" height="${Math.max(1,Math.abs(Y(k.o)-Y(k.c)))}" style="fill:${col}"/>`});
+L.forEach(x=>{const y=Y(x.p);g+=`<line x1="0" x2="${W-R}" y1="${y}" y2="${y}" stroke-dasharray="4 3" style="stroke:${x.col}"/><text x="${W-R+3}" y="${y+3}" font-size="9.5" style="fill:${x.col}">${x.t} ${fm(x.p)}</text>`});
+if(P.length>1)g+=`<polyline fill="none" stroke-width="1.8" points="${P.map(q=>X(q.i)+','+Y(q.p)).join(' ')}" style="stroke:#e0a030"/>`;
+P.forEach((q,j)=>{g+=`<circle cx="${X(q.i)}" cy="${Y(q.p)}" r="3" style="fill:#e0a030"/><text x="${X(q.i)}" y="${Y(q.p)+(q.t=='H'?-7:15)}" font-size="12" font-weight="600" text-anchor="middle" style="fill:#e0a030">${j}</text>`});
+return`<svg class="ch" viewBox="0 0 ${W} ${H}">${g}</svg>`}
+async function show(i,o,q){const h=o||hits[i];hideAll();const d=$('#dt');d.style.display='block';
+if(!q)d.innerHTML='<button class="back" onclick="back()">Back</button><div class="mu">Loading…</div>';
+clearInterval(tm);tm=setInterval(()=>{if($('#dt').style.display=='block')show(i,h,1)},20000);
+let r=[];try{r=await Promise.all(tfs.map(f=>kl(h.s,f).then(wv)))}catch(er){if(!q)d.innerHTML+='<p>Could not load timeframes.</p>';return}
+const e=r[1],nm=['Higher timeframe','Entry timeframe','Lower timeframe'],side=e.dir>0?'Long':e.dir<0?'Short':'',al=r[0].dir==e.dir;
+const rr=e.st!=null?Math.abs(e.tg-e.px)/Math.abs(e.px-e.st):0;
+const lv=e.st!=null?[{p:e.px,t:'Entry',col:'var(--fg)'},{p:e.st,t:'Stop',col:'var(--sh)'},{p:e.tg,t:'Target',col:'var(--lg)'}]:[];
+d.innerHTML=`<button class="back" onclick="back()">Back</button><h2>${h.s.replace('USDT','')}/USDT <span class="${e.dir>0?'L':'S'}">${side}</span></h2>
+<div class="mu">Price ${fm(e.px)} · live, refreshes every 20s · ${al?'Higher timeframe agrees with this direction':'Higher timeframe does not agree: trade against the bigger trend'}</div>`+
+r.map((x,k)=>`<div class="tf"><div class="mu">${nm[k]} · ${tfs[k]}</div><b>${x.w}</b>${x.dir?` <span class="${x.dir>0?'L':'S'}">${x.dir>0?'↑ up impulse':'↓ down impulse'}</span>`:''}${k==1&&x.st!=null?`<div class="mu">Entry ${fm(x.px)} · Stop ${fm(x.st)} · Target ${fm(x.tg)} · Reward/risk ${rr.toFixed(1)}</div>`:''}${chart(x.c,{pv:x.pv,from:x.pv.length?x.pv[0].i:null,lv:k==1?lv:[],H:k==1?250:170})}</div>`).join('')}
+function back(){clearInterval(tm);$('#dt').style.display='none';$('#tb').style.display='block';tab(cur)}
 let cur=1,cr=[];
 function tab(n){cur=n;$('#ls').style.display=n==1?'block':'none';$('#cr').style.display=n==2?'block':'none';$('#t1').className=n==1?'on':'';$('#t2').className=n==2?'on':''}
 function hideAll(){$('#ls').style.display=$('#cr').style.display=$('#tb').style.display='none'}
@@ -117,9 +131,9 @@ try{const w=wv(await kl(s,tfs[1]));$('#st').textContent='';show(0,{s,w})}catch(e
 // CRT: candle 1 = range, candle 2 sweeps one side and closes back inside, expect move to the other side
 function crt(c){const n=c.length;if(n<4)return null;const px=c[n-1].c;
 const f=(a,b)=>b.l<a.l&&b.c>a.l&&b.c<=a.h?{dir:1,st:b.l}:b.h>a.h&&b.c<a.h&&b.c>=a.l?{dir:-1,st:b.h}:null;
-const mk=(a,b,live)=>{const r=f(a,b);if(!r)return null;const d=r.dir,tg=d>0?a.h:a.l,pr=d>0?(px-a.l)/(a.h-a.l):(a.h-px)/(a.h-a.l);
-return{dir:d,hi:a.h,lo:a.l,mid:(a.h+a.l)/2,tg,st:r.st,px,pr,live,s:live?'Developing: wait for the candle to close':pr>=1?'Target already reached':pr<0?'Invalidated: price broke the sweep level':pr<.5?'Entry zone: price before the 50% level':'Running: price already past 50%'}};
-return mk(c[n-3],c[n-2],0)||mk(c[n-2],c[n-1],1)}
+const mk=(a,b,live,i1)=>{const r=f(a,b);if(!r)return null;const d=r.dir,tg=d>0?a.h:a.l,pr=d>0?(px-a.l)/(a.h-a.l):(a.h-px)/(a.h-a.l);
+return{i1,dir:d,hi:a.h,lo:a.l,mid:(a.h+a.l)/2,tg,st:r.st,px,pr,live,s:live?'Developing: wait for the candle to close':pr>=1?'Target already reached':pr<0?'Invalidated: price broke the sweep level':pr<.5?'Entry zone: price before the 50% level':'Running: price already past 50%'}};
+return mk(c[n-3],c[n-2],0,n-3)||mk(c[n-2],c[n-1],1,n-2)}
 const MM={'1d':1440,'4h':240,'1h':60,'15m':15,'5m':5,'1m':1};
 // Lower-timeframe check: price reached the wick area (beyond candle 1's level), then closed back through the last swing = structure shift
 async function conf(s,x,L,f){try{const d=x.dir,lv=d>0?x.lo:x.hi,k=Math.max(12,Math.min(300,Math.round(2*MM[f]/MM[L]))),c=(await kl(s,L)).slice(-k),n=c.length;
@@ -145,9 +159,15 @@ try{const r=await Promise.all(['1d','4h'].map(async f=>{const x=crt(await kl(s,f
 cr=r.filter(a=>a.x).map(a=>({s,f:a.f,x:a.x}));
 $('#co').innerHTML=cr.length?cr.map(rowC).join(''):`<div class="tf"><b>${s.replace('USDT','')}: no CRT setup on 1d or 4h right now.</b></div>`}
 catch(e){$('#cs').textContent='Could not load '+s+' ('+e.message+')'}}
-function showC(i){const h=cr[i],x=h.x,d=$('#dt');hideAll();d.style.display='block';const rr=Math.abs(x.tg-x.px)/Math.abs(x.px-x.st);
-d.innerHTML=`<button class="back" onclick="back()">Back</button><h2>${h.s.replace('USDT','')}/USDT <span class="${x.dir>0?'L':'S'}">${x.dir>0?'Long':'Short'}</span></h2><div class="mu">${h.f} CRT · Price ${fm(x.px)}</div>
-<div class="tf"><b>${x.s}</b><div class="mu">Range candle: high ${fm(x.hi)} · low ${fm(x.lo)} · 50% ${fm(x.mid)}</div><div class="mu">Stop (sweep extreme): ${fm(x.st)}</div><div class="mu">Wick area: ${fm(x.st)} to ${fm(x.dir>0?x.lo:x.hi)} · wick 50%: ${fm((x.st+(x.dir>0?x.lo:x.hi))/2)}</div>${x.cf?`<div class="mu"><b class="${x.cf.ok?'L':''}">${x.cf.ok?'Signal: ':'Not yet: '}</b>${x.cf.w}</div>`:''}<div class="mu">Targets: 50% ${fm(x.mid)}, then ${fm(x.tg)} · Reward/risk ${isFinite(rr)?rr.toFixed(1):'-'}</div></div>
-<div class="mu">Candle 2 swept one side of candle 1 and closed back inside, so price often travels to the other side.</div>`}
+async function showC(i,q){const h=cr[i],d=$('#dt');hideAll();d.style.display='block';
+if(!q)d.innerHTML='<button class="back" onclick="back()">Back</button><div class="mu">Loading…</div>';
+clearInterval(tm);tm=setInterval(()=>{if($('#dt').style.display=='block')showC(i,1)},20000);
+let x=h.x,c=null;try{const cc=await kl(h.s,h.f,60),y=crt(cc);if(y){x=y;c=cc;if(!y.live&&y.pr>=0&&y.pr<.5)y.cf=await conf(h.s,y,$('#cl').value,h.f)}}catch(er){}
+const rr=Math.abs(x.tg-x.px)/Math.abs(x.px-x.st),ed=x.dir>0?x.lo:x.hi,wk=(x.st+ed)/2;
+const lv=[{p:ed,t:x.dir>0?'C1 low':'C1 high',col:'var(--mu)'},{p:wk,t:'Wick 50%',col:'var(--mu)'},{p:x.mid,t:'TP1 50%',col:'var(--lg)'},{p:x.tg,t:'TP2',col:'var(--lg)'},{p:x.st,t:'Stop',col:'var(--sh)'},{p:x.px,t:'Entry',col:'var(--fg)'}];
+const bx=c?[{i:x.i1,t:'C1'},{i:x.i1+1,t:'C2'}].concat(x.i1+2<c.length?[{i:x.i1+2,t:'C3'}]:[]):[];
+d.innerHTML=`<button class="back" onclick="back()">Back</button><h2>${h.s.replace('USDT','')}/USDT <span class="${x.dir>0?'L':'S'}">${x.dir>0?'Long':'Short'}</span></h2><div class="mu">${h.f} CRT · Price ${fm(x.px)} · live, refreshes every 20s</div>
+<div class="tf"><b>${x.s}</b>${c?chart(c,{bx,lv,H:260}):'<div class="mu">Chart unavailable: the setup is no longer active.</div>'}<div class="mu">Range candle (C1): high ${fm(x.hi)} · low ${fm(x.lo)} · 50% ${fm(x.mid)}</div><div class="mu">Stop (sweep extreme): ${fm(x.st)}</div><div class="mu">Wick area: ${fm(x.st)} to ${fm(ed)} · wick 50%: ${fm(wk)}</div>${x.cf?`<div class="mu"><b class="${x.cf.ok?'L':''}">${x.cf.ok?'Signal: ':'Not yet: '}</b>${x.cf.w}</div>`:''}<div class="mu">Targets: TP1 ${fm(x.mid)}, TP2 ${fm(x.tg)} · Reward/risk ${isFinite(rr)?rr.toFixed(1):'-'}</div></div>
+<div class="mu">C1 is the range candle. C2 swept one side of C1 and closed back inside, so price often travels to the other side (C3).</div>`}
 $('#go').onclick=scan;$('#cg').onclick=scanC;
 </script></body></html>
